@@ -348,7 +348,7 @@ calculateExportSpecs := func(presetSpecForBack, blockId) {
 
 	// Disjoint feature: MiXCR can't export the composite covered sequence as a predictably-named
 	// single column, so drive productivity off CDR3 (always covered, predictable name) and make the
-	// full-length imputed VDJRegion the main sequence; the clonotype key is the covered regions
+	// full-length imputed VDJRegion the main sequence; the clonotype key is the clonal sequence
 	// (see the key branch below).
 	if text.contains(assemblingFeature, ",") {
 		productiveFeature = "CDR3"
@@ -371,19 +371,17 @@ calculateExportSpecs := func(presetSpecForBack, blockId) {
 			[ "-jGene" ]
 		]
 	} else if text.contains(assemblingFeature, ",") {
-		// Disjoint feature: key on the covered whole regions (predictable, verbatim column names,
-		// already exported in the feature loop) plus V and J. The composite covered sequence can't
-		// be a single predictably-named column; the covered regions together identify the clone
-		// (for synthetic fixed-framework libraries CDR1/CDR2 are independently diversified, so all
-		// covered regions are needed to distinguish members — CDR3 alone would collapse them).
-		for f in parsedFeature.nonImputed {
-			if f != "VDJRegion" {
-				clonotypeKeyColumns = append(clonotypeKeyColumns, "nSeq" + f)
-				clonotypeKeyArgs = append(clonotypeKeyArgs, [ "-nFeature", f ])
-			}
-		}
-		clonotypeKeyColumns = append(clonotypeKeyColumns, "bestVGene", "bestJGene")
-		clonotypeKeyArgs = append(clonotypeKeyArgs, [ "-vGene" ], [ "-jGene" ])
+		// Disjoint feature: key on the clonal sequence itself, every piece, plus V and J. MiXCR
+		// exports it as targetSequences, the pieces joined by commas. The fully covered whole
+		// regions are not enough: a piece that reaches into a region (FR3 around the gap, CDR3 on
+		// a short R2) adds positions no whole-region column carries, and clones that differ only
+		// there would share a key.
+		clonotypeKeyColumns = ["targetSequences", "bestVGene", "bestJGene"]
+		clonotypeKeyArgs = [
+			[ "-targetSequences" ],
+			[ "-vGene" ],
+			[ "-jGene" ]
+		]
 	} else {
 		// VDJRegion is the assembling feature itself only when it's NOT in the imputed list
 		// (e.g. VDJRegion or FR1:FR4 as the assembling feature)
@@ -426,7 +424,7 @@ calculateExportSpecs := func(presetSpecForBack, blockId) {
 	// the combined assembling feature sequence column explicitly (individual features are
 	// exported in the loop below, but the combined feature like {CDR1Begin:CDR3End} is not)
 	// Disjoint features are excluded: their composite sequence has no predictably-named MiXCR
-	// column, so we key on covered regions instead and never export a combined column.
+	// column, so they key on targetSequences instead and never export a combined column.
 	needsAssemblingFeatureExport := assemblingFeature != "CDR3" && assemblingFeature != "VDJRegion" && !text.contains(assemblingFeature, ",") && !is_undefined(imputedFeaturesMap["VDJRegion"])
 	if needsAssemblingFeatureExport {
 		featureIdL := text.to_lower(formatId(assemblingFeature))
@@ -498,6 +496,22 @@ calculateExportSpecs := func(presetSpecForBack, blockId) {
 	if needsAssemblingFeatureExport {
 		exportArgs += [ [ "-nFeature", productiveFeature ] ]
 		exportArgs += [ [ "-aaFeature", productiveFeature ] ]
+	}
+
+	// Key-only columns: exported for the clonotype key, not published as p-columns.
+	keyOnlyColumnsSpec := []
+	if text.contains(assemblingFeature, ",") {
+		exportArgs += [ [ "-targetSequences" ] ]
+		keyOnlyColumnsSpec += [ {
+			column: "targetSequences",
+			spec: {
+				name: "pl7.app/vdj/sequence",
+				domain: {
+					"pl7.app/vdj/feature": assemblingFeature,
+					"pl7.app/alphabet": "nucleotide"
+				}
+			}
+		} ]
 	}
 
 	// Abundance - reads by default; switch to UMI columns if umiTags are present
@@ -1242,7 +1256,7 @@ inFrameFeatures := {
 
 	// Creating a column map for fast search
 	columnsByName := {}
-	for columnSpec in columnsSpec {
+	for columnSpec in columnsSpec + keyOnlyColumnsSpec {
 		columnsByName[columnSpec.column] = columnSpec
 	}
 

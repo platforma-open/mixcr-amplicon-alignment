@@ -175,12 +175,8 @@ function computeClonotypeKeyAndExport(
   if (assemblingFeature === "CDR3") {
     clonotypeKeyColumns = ["nSeqCDR3", "bestVGene", "bestJGene"];
   } else if (assemblingFeature.includes(",")) {
-    // Disjoint feature: key on the covered whole regions (predictable names) + V + J.
-    clonotypeKeyColumns = [
-      ...parsed.nonImputed.filter((f) => f !== "VDJRegion").map((f) => `nSeq${f}`),
-      "bestVGene",
-      "bestJGene",
-    ];
+    // Disjoint feature: key on the clonal sequence (every piece, MiXCR's targetSequences) + V + J.
+    clonotypeKeyColumns = ["targetSequences", "bestVGene", "bestJGene"];
   } else {
     // VDJRegion is the assembling feature itself only when it's NOT in the imputed list
     const vdjIsAssemblingFeature = imputedFeaturesMap["VDJRegion"] === undefined;
@@ -414,8 +410,8 @@ describe("export-report flag column naming (productiveFeature)", () => {
 // covered and must be germline-imputed (never exported as a real, non-imputed column).
 describe("disjoint assembling feature (FR3-gap germline imputation)", () => {
   // This feature (excludes all of FR3). The composite covered sequence is NOT exported
-  // as a single column (MiXCR renames such headers unpredictably); instead the block keys on the
-  // covered regions and drives productivity off CDR3 — all predictable, verbatim column names.
+  // as a single named column (MiXCR renames such headers unpredictably); instead the block keys
+  // on targetSequences and drives productivity off CDR3 — both predictable column names.
   const DISJOINT = "CDR1Begin:FR3Begin,CDR3Begin:FR4End";
 
   test("covered regions are non-imputed; FR3 gap, flanks and VDJRegion are imputed", () => {
@@ -429,17 +425,11 @@ describe("disjoint assembling feature (FR3-gap germline imputation)", () => {
     expect(r.nonImputed).not.toContain("FR3");
   });
 
-  test("clonotype key is the covered whole regions plus V and J (predictable names)", () => {
+  test("clonotype key is the clonal sequence plus V and J", () => {
+    // Whole covered regions miss the positions a piece adds inside a partly covered region,
+    // so two clones differing only there would share a key.
     const r = computeClonotypeKeyAndExport(DISJOINT, true);
-    expect(r.clonotypeKeyColumns).toEqual([
-      "nSeqCDR1",
-      "nSeqFR2",
-      "nSeqCDR2",
-      "nSeqCDR3",
-      "nSeqFR4",
-      "bestVGene",
-      "bestJGene",
-    ]);
+    expect(r.clonotypeKeyColumns).toEqual(["targetSequences", "bestVGene", "bestJGene"]);
     // No composite assembling-feature column is exported for disjoint features.
     expect(r.needsAssemblingFeatureExport).toBe(false);
   });

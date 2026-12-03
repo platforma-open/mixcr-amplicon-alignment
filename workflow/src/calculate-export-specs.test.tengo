@@ -1,0 +1,70 @@
+test := import("@platforma-sdk/workflow-tengo:test")
+calculateExportSpecs := import(":calculate-export-specs")
+
+// MiXCR assembles one clone per distinct clonal sequence, which for a disjoint feature is every
+// nucleotide of every piece. The clonotype key must therefore change whenever any of those
+// nucleotides changes, or two clones of one sample share a key and the per-sample import fails
+// with "Multiple rows with the same axis key".
+//
+// A key column covers a region when it carries that region's sequence: nSeq<Region>, or
+// targetSequences, which is the clonal sequence itself.
+
+_specs := func(assemblingFeature) {
+	return calculateExportSpecs({
+		assemblingFeature: assemblingFeature,
+		imputeGermline: false,
+		splitByC: true,
+		umiTags: undefined,
+		cellTags: []
+	}, "test-block")
+}
+
+_keyCovers := func(keyColumns, region) {
+	for c in keyColumns {
+		if c == "targetSequences" || c == "nSeq" + region {
+			return true
+		}
+	}
+	return false
+}
+
+_assertKeyCoversRegions := func(assemblingFeature, regions) {
+	keyColumns := _specs(assemblingFeature).clonotypeKeyColumns
+	for r in regions {
+		test.isTrue(_keyCovers(keyColumns, r),
+			"key for " + assemblingFeature + " does not cover " + r + ": " + string(keyColumns))
+	}
+}
+
+// The CR6261 combinatorial scFv library: R1 reads CDR1 into the start of FR3, R2 reads from the
+// middle of FR3 into CDR3, and the mates do not meet. 8 of the 11 varied sites sit in FR3 and
+// CDR3, which no piece spans edge to edge.
+TestDisjointKeyCoversEveryRegionAPieceReaches := func() {
+	_assertKeyCoversRegions("CDR1Begin:FR3Begin(+6),FR3Begin(+27):CDR3Begin(+18)",
+		["CDR1", "FR2", "CDR2", "FR3", "CDR3"])
+}
+
+// The FR3-gap layout the disjoint support was added for: both pieces reach into FR3, so a
+// mutation in the covered part of FR3 makes a new clone.
+TestDisjointKeyCoversTheGapRegion := func() {
+	_assertKeyCoversRegions("FR1Begin:FR3Begin(+40),FR3Begin(+46):FR4End",
+		["FR1", "CDR1", "FR2", "CDR2", "FR3", "CDR3", "FR4"])
+}
+
+// A key column MiXCR is never asked for is missing from the export, and the key cannot be built.
+TestDisjointKeyColumnsAreExported := func() {
+	specs := _specs("CDR1Begin:FR3Begin(+6),FR3Begin(+27):CDR3Begin(+18)")
+	exported := {}
+	for grp in specs.exportArgs {
+		exported[grp[0]] = true
+	}
+	test.isTrue(exported["-targetSequences"] == true, "targetSequences is not exported")
+	test.isTrue(exported["-vGene"] == true, "bestVGene is not exported")
+	test.isTrue(exported["-jGene"] == true, "bestJGene is not exported")
+}
+
+// Single-range features key on the assembling feature itself.
+TestRangeKeyCoversTheAssemblingFeature := func() {
+	keyColumns := _specs("CDR1:FR3").clonotypeKeyColumns
+	test.isEqual("nSeq{CDR1Begin:FR3End}", keyColumns[0])
+}
