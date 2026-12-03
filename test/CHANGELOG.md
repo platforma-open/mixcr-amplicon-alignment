@@ -1,5 +1,11 @@
 # @platforma-open/milaboratories.mixcr-amplicon-alignment.test
 
+## 1.7.25
+
+### Patch Changes
+
+- @platforma-open/milaboratories.mixcr-amplicon-alignment.model@1.24.1
+
 ## 1.7.24
 
 ### Patch Changes

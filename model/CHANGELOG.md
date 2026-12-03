@@ -1,5 +1,7 @@
 # @platforma-open/milaboratories.mixcr-amplicon-alignment.model
 
+## 1.24.1
+
 ## 1.24.0
 
 ### Minor Changes

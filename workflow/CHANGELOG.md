@@ -1,5 +1,11 @@
 # @platforma-open/milaboratories.mixcr-amplicon-alignment.workflow
 
+## 1.24.1
+
+### Patch Changes
+
+- 11f0af6: Fix runs with a disjoint assembling feature failing with "Multiple rows with the same axis key" when clones differ only in a partly covered region
+
 ## 1.24.0
 
 ### Minor Changes
