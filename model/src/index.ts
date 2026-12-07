@@ -6,14 +6,12 @@ import type {
   LocalBlobHandleAndSize,
   RenderCtx,
 } from "@platforma-sdk/model";
-import type { ImportFileHandle } from "@platforma-sdk/model";
 import {
   BlockModelV3,
   ColumnsCollection,
   createPlDataTableStateV2,
   createPlDataTableV3,
   DataModelBuilder,
-  isImportFileHandleIndex,
   isPColumnSpec,
   parseResourceMap,
   RT_RESOURCE_MAP,
@@ -21,6 +19,7 @@ import {
   type PColumnResourceMapData,
   type TreeNodeAccessor,
 } from "@platforma-sdk/model";
+import { applyParams, defaultData, templateParams } from "./params";
 import { ProgressPrefix } from "./progress";
 import { dropEmptyOverrides, StepResources, type StepDefaults } from "./step-resources";
 import type {
@@ -34,7 +33,7 @@ import type {
 
 export * from "./types";
 
-const blockDataModel = new DataModelBuilder({ kind })
+export const blockDataModel = new DataModelBuilder({ kind })
   .from<BlockDataV20260903>("V20260903")
   .upgradeLegacy<LegacyBlockArgs, LegacyBlockUiState>(({ args, uiState }) => ({
     customBlockLabel: args?.customBlockLabel ?? "",
@@ -72,42 +71,9 @@ const blockDataModel = new DataModelBuilder({ kind })
   // The old label joined `title` with chains and assembling feature; the
   // subtitle now builds the same text from those fields.
   .migrate<BlockData>("V20261106", ({ defaultBlockLabel: _, ...rest }) => rest)
-  // A block created from a template starts on the params its kind accepted; one
-  // created by hand gets the same defaults `withArgs`/`withUiState` used to set.
-  // The fields the contract leaves out are all either derived by the UI from
-  // what is here (`selectedRecordHeaders`), written when the user picks the
-  // dataset (`title`), or machine-local (`perProcessMemGB`, `perProcessCPUs`,
-  // `tableState`).
-  .init(({ params }) => ({
-    customBlockLabel: params?.customBlockLabel ?? "",
-    datasetRef: params?.datasetRef,
-    title: undefined,
-    chains: params?.chains ?? "IGHeavy",
-    tagPattern: params?.tagPattern ?? "",
-    referenceInputMode: params?.referenceInputMode ?? "fastaSequence",
-    librarySequence: params?.librarySequence,
-    referenceFileHandle: undefined,
-    selectedRecordHeaders: undefined,
-    vGenes: params?.vGenes,
-    jGenes: params?.jGenes,
-    libraryFile: params?.libraryFile,
-    isLibraryFileGzipped: params?.isLibraryFileGzipped,
-    libraryEntries: params?.libraryEntries,
-    buildLibraryFastaFile: undefined,
-    buildLibraryVGenes: params?.buildLibraryVGenes,
-    buildLibraryJGenes: params?.buildLibraryJGenes,
-    cloneClusteringMode: params?.cloneClusteringMode ?? "off",
-    assemblingFeature: params?.assemblingFeature ?? "VDJRegion",
-    badQualityThreshold: params?.badQualityThreshold,
-    disableLowQualityMapping: params?.disableLowQualityMapping,
-    imputeGermline: params?.imputeGermline ?? false,
-    stopCodonTypes: params?.stopCodonTypes,
-    stopCodonReplacements: params?.stopCodonReplacements,
-    limitInput: params?.limitInput,
-    perProcessMemGB: undefined,
-    perProcessCPUs: undefined,
-    tableState: createPlDataTableStateV2(),
-  }));
+  // With `applyParams` declared, a block created from params is `applyParams(init(), params)`;
+  // `init` itself only gives the defaults.
+  .init(() => defaultData());
 
 // Reads one prerun export made by `exportIndexHandle` in `prerun.tpl.tengo`.
 //
@@ -247,38 +213,8 @@ export const platforma = BlockModelV3.create({ dataModel: blockDataModel, kind }
     listSteps: data.listStepsParams,
   }))
 
-  // Inverse of the kind's init-params contract.
-  .templateParams((data) => {
-    // An `upload://` handle is signed by the desktop that opened the file
-    // dialog and resolves nowhere else, so only an `index://` one travels —
-    // and `isLibraryFileGzipped`, read off that file's name, travels with it.
-    const libraryFile = shareableFileHandle(data.libraryFile);
-    return {
-      customBlockLabel: data.customBlockLabel,
-      datasetRef: data.datasetRef,
-      chains: data.chains,
-      tagPattern: data.tagPattern,
-      referenceInputMode: data.referenceInputMode,
-      librarySequence: data.librarySequence,
-      vGenes: data.vGenes,
-      jGenes: data.jGenes,
-      libraryFile,
-      isLibraryFileGzipped: libraryFile === undefined ? undefined : data.isLibraryFileGzipped,
-      libraryEntries: data.libraryEntries,
-      buildLibraryVGenes: data.buildLibraryVGenes,
-      buildLibraryJGenes: data.buildLibraryJGenes,
-      cloneClusteringMode: data.cloneClusteringMode,
-      assemblingFeature: data.assemblingFeature,
-      badQualityThreshold: data.badQualityThreshold,
-      disableLowQualityMapping: data.disableLowQualityMapping,
-      imputeGermline: data.imputeGermline,
-      stopCodonTypes: data.stopCodonTypes,
-      stopCodonReplacements: data.stopCodonReplacements,
-      limitInput: data.limitInput,
-      // `stepResources` stays out: a per-step override is tuned to one cluster, and a template
-      // may open on another.
-    };
-  })
+  .templateParams(templateParams)
+  .applyParams(applyParams)
 
   .output("qc", (ctx) => {
     const acc = ctx.outputs?.resolve("qc");
@@ -534,9 +470,4 @@ function toArgs(data: BlockData): BlockArgs {
 /** The settings that tell two alignments of the same dataset apart. */
 function labelFromParams(data: BlockData): string {
   return [data.chains, data.assemblingFeature].filter(Boolean).join(" - ");
-}
-
-/** The handle when it can resolve on another machine, else undefined. */
-function shareableFileHandle(handle: ImportFileHandle | undefined): ImportFileHandle | undefined {
-  return handle !== undefined && isImportFileHandleIndex(handle) ? handle : undefined;
 }
