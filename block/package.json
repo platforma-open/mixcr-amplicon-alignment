@@ -49,7 +49,7 @@
       "support": "mailto:support@milaboratories.com",
       "description": "Aligns amplicon sequences against user-provided reference sequences using MiXCR for analysis of synthetic antibody/TCR libraries.",
       "longDescription": "file:../docs/description.md",
-      "changelog": "file:./CHANGELOG.md",
+      "changelog": "file:CHANGELOG.md",
       "tags": [
         "upstream",
         "amplicon",
