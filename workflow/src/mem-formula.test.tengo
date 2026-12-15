@@ -54,3 +54,13 @@ TestExportRam := func() {
 	// Backends without formula support get the floor.
 	test.isEqual(_gib(24), f.fallbackOf(mf.exportRam(undefined, 24, 30)))
 }
+
+TestReportsTableRam := func() {
+	// ram = 6 GiB + 8 MiB x nSamples
+	test.isEqual("6152MiB", mf.reportsTableRam(1))
+	test.isEqual("6912MiB", mf.reportsTableRam(96))
+	// 1000 samples: 6 + 7.8 GiB
+	test.isEqual("14144MiB", mf.reportsTableRam(1000))
+	// no ceiling
+	test.isEqual("46144MiB", mf.reportsTableRam(5000))
+}
