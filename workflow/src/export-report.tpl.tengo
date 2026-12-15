@@ -18,7 +18,6 @@ json := import("json")
 self.defineOutputs("qcReportTable")
 
 mixcrSw := assets.importSoftware("@platforma-open/milaboratories.software-mixcr:memory-from-limits")
-ptablerSw := assets.importSoftware("@platforma-open/milaboratories.software-ptabler:main")
 
 // The one-row-per-sample counting runs leave memory to the SDK, which sizes each run from
 // the blob size of that sample's TSVs, with this floor.
@@ -73,6 +72,10 @@ self.body(func(inputs) {
     // Build the exportReportsTable command
     exportReportCmd := mixcrCmd.base(mixcrSw).
         name(execName.of("mixcr exportReportsTable")).
+        // workflow-tengo 7 needs an explicit request. These are the heavy queue defaults that this
+        // command got before, so its resources do not change.
+        cpu(16).
+        mem("32GiB").
         arg("exportReportsTable")
     
     // Add all clns files as input
