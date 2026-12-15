@@ -1,5 +1,12 @@
 # @platforma-open/milaboratories.mixcr-amplicon-alignment
 
+## 1.25.0
+
+### Patch Changes
+
+- 9b39715: Declare `applyParams`, so params can be written onto an existing block: they replace the settings they describe and keep machine resources, per-step overrides, table view state and a local library file. The settings panel drops a reference file the params cleared, so its records no longer re-derive the old genes.
+- 31b655d: Update the SDK: model and ui-vue 1.97.0, test 1.97.3.
+
 ## 1.24.1
 
 ### Patch Changes

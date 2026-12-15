@@ -1,5 +1,7 @@
 # @platforma-open/milaboratories.mixcr-amplicon-alignment.workflow
 
+## 1.25.0
+
 ## 1.24.1
 
 ### Patch Changes
