@@ -43,6 +43,9 @@ self.body(func(inputs) {
 		step := { step: c.key, class: stepClass, defaultRule: _ruleOf(first.row) }
 		if first.retries {
 			step.retries = true
+			// A step whose own override sets a memory field takes neither the lowered row nor
+			// the retries: it keeps this floor.
+			step.fullFloor = row.memFloor
 		}
 		// The floor of the clone-estimate sizing, which the step takes once the align report
 		// carries an estimate. A memFloor override replaces it.

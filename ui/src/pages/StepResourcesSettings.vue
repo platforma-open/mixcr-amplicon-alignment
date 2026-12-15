@@ -45,12 +45,27 @@ function setMemFloor(step: string, v: number | undefined) {
   app.model.data.stepResources = Object.keys(all).length === 0 ? undefined : all;
 }
 
-// A blank field takes the memory per sample process when one is set: the step gets exactly that,
-// with no report sizing and no retries.
+// A step whose own override sets memIntercept, memSlope or cap runs on its row with those
+// fields: the row's floor before any lowering, at most the cap, with no report sizing and no
+// retries. The editor sets none of these, but the block's data may carry them.
+// Otherwise a blank field takes the memory per sample process when one is set: the step gets
+// exactly that, with no report sizing and no retries.
 // Otherwise "default" when the step's rule is unknown: it came from a run's logs, not a plan.
 // A step sized from the clone estimate shows that sizing's floor. Where the backend retries, the
 // floor is the first attempt's, and the placeholder says the step retries.
-function placeholder(req: { defaultRule?: StepRule; cloneFloor?: number; retries?: true }): string {
+function placeholder(req: {
+  step: string;
+  defaultRule?: StepRule;
+  cloneFloor?: number;
+  retries?: true;
+  fullFloor?: number;
+}): string {
+  const own = app.model.data.stepResources?.[req.step];
+  if (own?.memIntercept !== undefined || own?.memSlope !== undefined || own?.cap !== undefined) {
+    if (req.defaultRule === undefined) return "own rule";
+    const floor = req.fullFloor ?? req.defaultRule.memFloor;
+    return `own rule (≥ ${own.cap === undefined ? floor : Math.min(floor, own.cap)})`;
+  }
   const perProcess = app.model.data.perProcessMemGB;
   if (perProcess !== undefined) return `per process (${perProcess})`;
   const then = req.retries ? ", then 2x, 4x" : "";
