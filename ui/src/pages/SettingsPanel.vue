@@ -228,11 +228,27 @@ watch(
   { immediate: true },
 );
 
+// The cached file bytes and record list belong to the picked file. Params applied
+// from outside the panel can clear the pick; drop them then, without writing data:
+// the params have already written the genes.
+watch(
+  () => app.model.data.referenceFileHandle,
+  (handle) => {
+    if (handle !== undefined || fileContent.value === undefined) return;
+    fileContent.value = undefined;
+    allRecordHeaders.value = [];
+  },
+);
+
 // Watch for selection changes and re-validate (does NOT write back to selectedRecordHeaders)
 watch(
   () => app.model.data.selectedRecordHeaders,
   () => {
-    const content = fileContent.value ?? app.model.data.librarySequence;
+    // Cached bytes count only while their file is picked. Params that clear the pick
+    // clear the selection in the same update; the old bytes would re-derive the old
+    // genes over the applied ones.
+    const cached = app.model.data.referenceFileHandle !== undefined ? fileContent.value : undefined;
+    const content = cached ?? app.model.data.librarySequence;
     if (content && content.trim()) {
       revalidateFromContent(content);
     }
