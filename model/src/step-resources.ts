@@ -31,10 +31,20 @@ export type StepRule = {
 
 /**
  * What `step-defaults.tpl.tengo` reports: the planned steps. `cloneFloor` is set on a step sized
- * from align's clone estimate: the least memory that sizing grants.
+ * from align's clone estimate: the least memory that sizing grants. `retries` is true where the
+ * backend retries an out-of-memory job: `defaultRule` and `cloneFloor` are then the lowered first
+ * attempt, and each retry doubles the request. `fullFloor`, set with `retries`, is the floor before
+ * lowering, which a step keeps when its own override sets a memory field.
  */
 export type StepDefaults = {
-  steps: { step: string; class: string; defaultRule: StepRule; cloneFloor?: number }[];
+  steps: {
+    step: string;
+    class: string;
+    defaultRule: StepRule;
+    cloneFloor?: number;
+    retries?: true;
+    fullFloor?: number;
+  }[];
 };
 
 /** Drops steps whose override sets no field, so clearing a row leaves no trace in the args. */

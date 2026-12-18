@@ -116,7 +116,93 @@ TestCpuSlopeScalesWithTheInput := func() {
 _fakeCmd := func() {
 	cmd := {}
 	cmd.resources = func(r) { cmd.queue = r.queue; cmd.onCPU = r.onCPU; return cmd }
+	cmd.oomRetry = func() { cmd.oomRetries = 2; return cmd }
 	return cmd
+}
+
+_retries := func(queue) { return true }
+_noRetries := func(queue) { return false }
+
+TestWithoutRetriesTheRequestIsUnchanged := func() {
+	cmd := rs.applyWith(_fakeCmd(), rs.lookup("align", "none"), {}, undefined, _noRetries)
+	test.isEqual("16GiB", cmd.onCPU.ram)
+	test.isTrue(is_undefined(cmd.oomRetries))
+}
+
+TestWithRetriesAnInputRowStartsAtItsRetryScale := func() {
+	// 0.675 of the row, floor and intercept rounded up: max(32, 4 + 10 x GiB) becomes
+	// max(22, 3 + 6.75 x GiB).
+	cmd := rs.applyWith(_fakeCmd(), rs.lookup("extend", "any"), {}, undefined, _retries)
+	test.isEqual(_gib(22), _evalSize(cmd.onCPU.ram, _gib(1)))
+	test.isEqual(_gib(71), _evalSize(cmd.onCPU.ram, _gib(10)))
+	test.isEqual(2, cmd.oomRetries)
+	// align takes 0.8: 16 GiB becomes 12.8, rounded up.
+	test.isEqual("13GiB", rs.applyWith(_fakeCmd(), rs.lookup("align", "none"), {}, undefined, _retries).onCPU.ram)
+	// assemble on "none" takes 0.8: max(64, 4 + 25 x GiB) becomes max(52, 4 + 20 x GiB).
+	asm := rs.applyWith(_fakeCmd(), rs.lookup("assemble", "none"), {}, undefined, _retries)
+	test.isEqual(_gib(52), _evalSize(asm.onCPU.ram, _gib(1)))
+	test.isEqual(_gib(204), _evalSize(asm.onCPU.ram, _gib(10)))
+	// refineTagsAndSort keeps its request, and retries.
+	refine := rs.applyWith(_fakeCmd(), rs.lookup("refineTagsAndSort", "any"), {}, undefined, _retries)
+	test.isEqual(_gib(32), _evalSize(refine.onCPU.ram, _gib(1)))
+	test.isEqual(_gib(146), _evalSize(refine.onCPU.ram, _gib(10)))
+	test.isEqual(2, refine.oomRetries)
+	// An unprofiled step keeps its request.
+	test.isEqual(_gib(64), _evalSize(rs.applyWith(_fakeCmd(), rs.lookup("unknownStep", "any"), {}, undefined, _retries).onCPU.ram, _gib(1)))
+}
+
+_queuesSeen := func() {
+	q := { seen: [] }
+	q.check = func(queue) {
+		q.seen = append(q.seen, queue)
+		return true
+	}
+	return q
+}
+
+TestPlanKeepsItsRequestAndRetriesOnTheLightQueue := func() {
+	q := _queuesSeen()
+	cmd := rs.applyWith(_fakeCmd(), rs.lookup("plan", "any"), {}, undefined, q.check)
+	test.isEqual(["light"], q.seen)
+	test.isEqual("light", cmd.queue)
+	// plan reads no data, so it keeps its 4 GiB.
+	test.isEqual("4GiB", cmd.onCPU.ram)
+	test.isEqual(2, cmd.oomRetries)
+	test.isEqual("4GiB", rs.applyWith(_fakeCmd(), rs.lookup("plan", "any"), {}, undefined, _noRetries).onCPU.ram)
+}
+
+TestQcRetriesOnTheMediumQueue := func() {
+	q := _queuesSeen()
+	cmd := rs.applyWith(_fakeCmd(), rs.lookup("qc", "any"), {}, undefined, q.check)
+	test.isEqual(["medium"], q.seen)
+	test.isEqual("medium", cmd.queue)
+	// max(32, 8 + 16 x GiB) becomes max(22, 6 + 10.8 x GiB).
+	test.isEqual(_gib(22), _evalSize(cmd.onCPU.ram, _gib(1)))
+	test.isEqual(_gib(114), _evalSize(cmd.onCPU.ram, _gib(10)))
+	test.isEqual(2, cmd.oomRetries)
+}
+
+TestWithRetriesACloneRowStartsAt80Percent := func() {
+	row := rs.cloneRow("assemble", "none", ["VDJRegion"])
+	byReport := rs.fromReport(row, { estimatedInitialClones: 10000000, aligned: 100000000 })
+	// max(32, 10 + 16 x 10 + 0.32 x 100) = 202 becomes max(26, 8 + 12.8 x 10 + 0.256 x 100) = 162
+	test.isEqual("202GiB", rs.applyWith(_fakeCmd(), rs.lookup("assemble", "none"), {}, byReport, _noRetries).onCPU.ram)
+	test.isEqual("162GiB", rs.applyWith(_fakeCmd(), rs.lookup("assemble", "none"), {}, byReport, _retries).onCPU.ram)
+	test.isTrue(is_undefined(rs.fromReport(row, {})))
+}
+
+TestWithRetriesAMemoryOverrideIsKeptAndNotRetried := func() {
+	for res in [{ perProcessMemGB: 24 }, { stepResources: { align: { memFloor: 40 } } }] {
+		cmd := rs.applyWith(_fakeCmd(), rs.lookup("align", "none"), res, undefined, _retries)
+		test.isEqual(rs.applyWith(_fakeCmd(), rs.lookup("align", "none"), res, undefined, _noRetries).onCPU.ram, cmd.onCPU.ram)
+		test.isTrue(is_undefined(cmd.oomRetries))
+	}
+	// A step memFloor on report-sized assemble keeps the report sizing with the user floor, not retried.
+	floor := { stepResources: { assemble: { memFloor: 250 } } }
+	byReport := rs.fromReport(rs.reportRow("assemble", "none", ["VDJRegion"], floor), { estimatedInitialClones: 10000000, aligned: 100000000 })
+	cmd := rs.applyWith(_fakeCmd(), rs.lookup("assemble", "none"), floor, byReport, _retries)
+	test.isEqual("250GiB", cmd.onCPU.ram)
+	test.isTrue(is_undefined(cmd.oomRetries))
 }
 
 TestTheMemoryOverrideReplacesTheRow := func() {

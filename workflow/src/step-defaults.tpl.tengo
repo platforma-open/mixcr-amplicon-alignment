@@ -38,12 +38,20 @@ self.body(func(inputs) {
 			continue
 		}
 		seen[c.key] = true
-		step := { step: c.key, class: stepClass, defaultRule: _ruleOf(row) }
+		// Where the backend retries an OOM, the rule shown is the lowered first attempt.
+		first := resources.firstAttempt(row)
+		step := { step: c.key, class: stepClass, defaultRule: _ruleOf(first.row) }
+		if first.retries {
+			step.retries = true
+			// A step whose own override sets a memory field takes neither the lowered row nor
+			// the retries: it keeps this floor.
+			step.fullFloor = row.memFloor
+		}
 		// The floor of the clone-estimate sizing, which the step takes once the align report
 		// carries an estimate. A memFloor override replaces it.
 		clone := resources.cloneRow(c.key, stepClass, features)
 		if !is_undefined(clone) {
-			step.cloneFloor = clone.memFloor
+			step.cloneFloor = first.retries ? resources.forRetry(clone).memFloor : clone.memFloor
 		}
 		steps = append(steps, step)
 	}

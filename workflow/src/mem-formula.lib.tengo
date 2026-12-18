@@ -1,5 +1,5 @@
-// The memory grant of the `exportClones` steps. The MiXCR steps of a run take theirs from
-// :resources.
+// The memory grants of the `exportClones` steps and of `exportReportsTable`. The MiXCR steps of a
+// run take theirs from :resources.
 
 exec := import("@platforma-sdk/workflow-tengo:exec")
 
@@ -38,6 +38,25 @@ exportRam := func(perProcessMemGB, floorGiB, perByte) {
 		staticFallback(f.gib(floor))
 }
 
+// reportsTableRam returns the memory request of `exportReportsTable` over nSamples .clns:
+//
+//     ram = 6 GiB + 8 MiB x nSamples
+//
+// exportReportsTable reads only the footer of each .clns (the reports of the steps that made
+// it), never its clonotypes, and keeps every sample's reports in heap until it writes the table.
+// So the request tracks the sample count, which the template knows, and needs no formula.
+//
+// Its peak stays well under the 3 GiB of heap `memory-from-limits` gives a 6 GiB grant (half
+// the grant, below 6.8 GiB), and grows by a few MiB a sample at most: 8 MiB a sample leaves
+// twice that. There is no ceiling: the backend clamps a request to the node maximum.
+reportsTableRamInterceptMiB := 6 * 1024
+reportsTableRamPerSampleMiB := 8
+
+reportsTableRam := func(nSamples) {
+	return string(reportsTableRamInterceptMiB + reportsTableRamPerSampleMiB * nSamples) + "MiB"
+}
+
 export {
+	reportsTableRam: reportsTableRam,
 	exportRam: exportRam
 }

@@ -9,6 +9,7 @@ maps := import("@platforma-sdk/workflow-tengo:maps")
 units := import("@platforma-sdk/workflow-tengo:units")
 qcReportColumns := import(":qc-report-columns")
 memf := import(":mem-formula")
+resources := import(":resources")
 mixcrCmd := import(":mixcr-cmd")
 presetArgs := import(":preset-args")
 stopCodonReplacement := import(":stop-codon-replacement")
@@ -18,7 +19,6 @@ json := import("json")
 self.defineOutputs("qcReportTable")
 
 mixcrSw := assets.importSoftware("@platforma-open/milaboratories.software-mixcr:memory-from-limits")
-ptablerSw := assets.importSoftware("@platforma-open/milaboratories.software-ptabler:main")
 
 // The one-row-per-sample counting runs leave memory to the SDK, which sizes each run from
 // the blob size of that sample's TSVs, with this floor.
@@ -72,8 +72,19 @@ self.body(func(inputs) {
     
     // Build the exportReportsTable command
     exportReportCmd := mixcrCmd.base(mixcrSw).
-        name(execName.of("mixcr exportReportsTable")).
-        arg("exportReportsTable")
+        name(execName.of("mixcr exportReportsTable"))
+    // Reads the reports in each .clns footer, not the clonotypes: RAM grows with the sample
+    // count (:mem-formula reportsTableRam), and an out of memory retries with more. A backend
+    // that cannot retry would run oomRetry()'s 4x plan from the start, so there the command
+    // keeps the heavy queue defaults it had before.
+    if resources.retriesAvailable("medium") {
+        exportReportCmd.inMediumQueue().
+            resources({ onCPU: { cpu: 1, ram: memf.reportsTableRam(len(clnsFiles)) } }).
+            oomRetry()
+    } else {
+        exportReportCmd.cpu(16).mem("32GiB")
+    }
+    exportReportCmd.arg("exportReportsTable")
     
     // Add all clns files as input
     for key in maps.getKeys(clnsFiles) {
